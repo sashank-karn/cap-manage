@@ -172,6 +172,9 @@ export const listSubmissionVersions = asyncHandler(async (req: Request, res: Res
   if (!(isStudent || isFaculty)) return res.status(403).json({ success: false, error: { message: 'Not authorized' } });
 
   const ownerId = studentId || userId;
+  if (!isFaculty && ownerId !== userId) {
+    return res.status(403).json({ success: false, error: { message: 'Not authorized' } });
+  }
   const sub = await Submission.findOne({ project: project._id, milestoneType, student: new Types.ObjectId(ownerId) }).lean();
   if (!sub) return res.json({ success: true, data: [] });
 

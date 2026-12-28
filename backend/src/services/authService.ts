@@ -16,6 +16,7 @@ import {
 import type { ApiError } from '../middleware/errorHandler';
 import { logActivity } from './activityService';
 import { Notification } from '../models/Notification';
+import { RefreshToken } from '../models/RefreshToken';
 
 interface RegisterStudentInput {
   name: string;
@@ -214,12 +215,12 @@ export const login = async (
     throw buildApiError('Invalid credentials', 401);
   }
 
+  assertAccountStatus(user);
+
   user.failedLoginAttempts = 0;
   user.lockedAt = undefined;
   user.lastLoginAt = new Date();
   await user.save();
-
-  assertAccountStatus(user);
 
   const tokenPair = await generateTokenPair(user, ipAddress);
   await logActivity({ type: 'login', userId: user._id, message: 'User logged in' });
@@ -307,6 +308,7 @@ export const resetPassword = async (token: string, newPassword: string): Promise
   user.failedLoginAttempts = 0;
   user.lockedAt = undefined;
   await user.save();
+  await RefreshToken.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
 };
 
 export const updateFacultyRequestStatus = async (

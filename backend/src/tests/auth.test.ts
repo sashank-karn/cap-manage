@@ -64,5 +64,9 @@ describe('Auth flows (Module1)', () => {
     const lockedUser = await User.findOne({ email: 'locked@example.com' });
     expect(lockedUser?.failedLoginAttempts).toBeGreaterThanOrEqual(5);
     expect(lockedUser?.lockedAt).toBeTruthy();
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'locked@example.com', password: 'Strong@123' })
+      .expect(423);
   });
 });

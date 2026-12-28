@@ -31,7 +31,7 @@ export const createProjectForFaculty = asyncHandler(async (req: Request, res: Re
   try {
     const notifications = studentObjectIds.map((sid) => ({
       recipient: sid,
-      type: 'info',
+      module: 'student',
       title: 'Added to project group',
       message: `You have been added to project “${name}”.`,
     }));

@@ -26,7 +26,7 @@ const envSchema = z.object({
   // Optional default admin bootstrap
   ADMIN_EMAIL: z.string().email().default('admin@capmanage.com'),
   ADMIN_NAME: z.string().default('Administrator'),
-  ADMIN_PASSWORD: z.string().default('Admin@123!'),
+  ADMIN_PASSWORD: z.string().min(12).optional(),
   // Storage security
   FILE_ENCRYPTION_KEY: z.string().optional(),
   CLAMAV_HOST: z.string().optional(),

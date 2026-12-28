@@ -3,7 +3,6 @@ import http from 'http';
 import { connectDatabase } from './config/db';
 import { env } from './config/env';
 import { ensureDefaultAdmin } from './jobs/ensureAdmin';
-import { initSocket } from './socket';
 import { scheduleDeadlineReminders } from './jobs/deadlineReminders';
 import { scheduleRiskAlerts } from './jobs/riskAlerts';
 import { scheduleReportScheduler } from './jobs/reportScheduler';
@@ -14,7 +13,6 @@ const start = async (): Promise<void> => {
   await ensureDefaultAdmin();
 
   const server = http.createServer(app);
-  initSocket(server);
   scheduleDeadlineReminders();
   scheduleRiskAlerts();
   scheduleReportScheduler();

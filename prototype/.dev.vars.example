@@ -1,0 +1,7 @@
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require
+PROBE_SECRET=replace-with-a-random-secret-at-least-32-characters
+NEON_STORAGE_ENDPOINT=https://replace-with-branch-endpoint.neon.tech
+NEON_STORAGE_REGION=ap-southeast-1
+NEON_STORAGE_BUCKET=capmanage-checkpoint
+NEON_STORAGE_ACCESS_KEY=replace-with-read-only-access-key
+NEON_STORAGE_SECRET_KEY=replace-with-read-only-secret-key

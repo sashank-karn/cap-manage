@@ -1,0 +1,22 @@
+{
+  "name": "capmanage-integration-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test src/index.test.ts"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "aws4fetch": "^1.0.20"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260101.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.4.5",
+    "wrangler": "^4.0.0"
+  }
+}

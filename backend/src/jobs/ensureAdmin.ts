@@ -4,9 +4,10 @@ import { env } from '../config/env';
 
 /**
  * Creates a default admin user when one does not exist.
- * Uses ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD from environment (with dev defaults).
+ * Bootstrap is opt-in. Remove the credential from the environment after first use.
  */
 export const ensureDefaultAdmin = async (): Promise<void> => {
+  if (!env.ADMIN_PASSWORD) return;
   const email = env.ADMIN_EMAIL.toLowerCase();
   const existing = await User.findOne({ email });
   if (existing) {

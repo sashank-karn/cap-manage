@@ -3,18 +3,18 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 
 let mongo: MongoMemoryServer;
 
+// App imports validate configuration before Jest executes its beforeAll hooks.
+process.env.MONGO_URI = 'mongodb://127.0.0.1/capmanage_test';
+process.env.ACCESS_TOKEN_SECRET = 'test-access-token-secret-very-long-string';
+process.env.REFRESH_TOKEN_SECRET = 'test-refresh-token-secret-very-long-string';
+process.env.FRONTEND_BASE_URL = 'http://localhost:3000';
+process.env.EMAIL_VERIFICATION_TOKEN_EXPIRES_IN_MINUTES = '30';
+process.env.PASSWORD_RESET_TOKEN_EXPIRES_IN_MINUTES = '30';
+process.env.BCRYPT_SALT_ROUNDS = '4';
+
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
-  const uri = mongo.getUri();
-  process.env.MONGO_URI = uri;
-  process.env.ACCESS_TOKEN_SECRET = 'test-access-token-secret-very-long-string';
-  process.env.REFRESH_TOKEN_SECRET = 'test-refresh-token-secret-very-long-string';
-  process.env.FRONTEND_BASE_URL = 'http://localhost:3000';
-  process.env.EMAIL_VERIFICATION_TOKEN_EXPIRES_IN_MINUTES = '30';
-  process.env.PASSWORD_RESET_TOKEN_EXPIRES_IN_MINUTES = '30';
-  process.env.BCRYPT_SALT_ROUNDS = '4';
-
-  await mongoose.connect(uri);
+  await mongoose.connect(mongo.getUri());
 });
 
 afterEach(async () => {

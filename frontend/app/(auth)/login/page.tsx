@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '../../../context/AuthContext';
+import Link from 'next/link';
 
 const schema = z.object({
   email: z.string().email('Enter a valid email'),
@@ -34,14 +35,14 @@ const LoginPage = () => {
   });
 
   return (
-    <section className="mx-auto w-full max-w-md space-y-6">
-      <div className="space-y-2 text-center">
-        <h1 className="text-2xl font-semibold text-slate-900">Sign in</h1>
-        <p className="text-sm text-slate-600">
-          Access dashboards and module features aligned with Module1 authentication stories.
-        </p>
+    <section className="mx-auto w-full max-w-md pt-6 sm:pt-12">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="mb-7 space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-widest text-indigo-700">CapManage</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Welcome back</h1>
+        <p className="text-sm leading-6 text-slate-600">Sign in to see your projects, feedback and deadlines.</p>
       </div>
-      <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <form onSubmit={onSubmit} className="space-y-5">
         <div className="space-y-1">
           <label htmlFor="email" className="text-sm font-medium text-slate-700">
             Email
@@ -53,8 +54,10 @@ const LoginPage = () => {
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             placeholder="you@example.com"
             autoComplete="email"
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? 'email-error' : undefined}
           />
-          {errors.email ? <p className="text-xs text-red-600">{errors.email.message}</p> : null}
+          {errors.email ? <p id="email-error" role="alert" className="text-xs text-red-600">{errors.email.message}</p> : null}
         </div>
         <div className="space-y-1">
           <label htmlFor="password" className="text-sm font-medium text-slate-700">
@@ -65,10 +68,12 @@ const LoginPage = () => {
             type="password"
             {...register('password')}
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-            placeholder="Strong@123"
+            placeholder="Enter your password"
             autoComplete="current-password"
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? 'password-error' : undefined}
           />
-          {errors.password ? <p className="text-xs text-red-600">{errors.password.message}</p> : null}
+          {errors.password ? <p id="password-error" role="alert" className="text-xs text-red-600">{errors.password.message}</p> : null}
         </div>
         <div className="flex items-center justify-between text-sm">
           <label className="flex items-center gap-2 text-slate-600">
@@ -90,11 +95,11 @@ const LoginPage = () => {
         >
           {loading ? 'Signing in…' : 'Sign in'}
         </button>
-        <div className="text-xs text-slate-500">
-          Acceptance Criteria satisfied: encrypted credentials, error feedback, redirect handled in context once
-          authenticated.
-        </div>
       </form>
+      <p className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-600">
+        New to CapManage? <Link href="/register" className="font-medium text-indigo-700 hover:underline">Create an account</Link>
+      </p>
+      </div>
     </section>
   );
 };

@@ -7,9 +7,7 @@ import { User } from '../models/User';
 import { Project } from '../models/Project';
 import { env } from '../config/env';
 
-const workbookPath = process.env.EXCEL_WORKBOOK_PATH
-  ? path.resolve(process.env.EXCEL_WORKBOOK_PATH)
-  : path.resolve(__dirname, '../../..', 'end-to-end (2).xlsx');
+const workbookPath = process.env.EXCEL_WORKBOOK_PATH ? path.resolve(process.env.EXCEL_WORKBOOK_PATH) : undefined;
 
 const priorityKeys = ['Priority (MoSCoW)', 'Priority Using MoSCoW', 'Priority', 'Priority MoSCoW'];
 const estimateKeys = ['Estimate', 'Estimate (Fibonacci)', 'Estimate ', 'Fibonacci Estimate', 'SP (Fibonacci)'];
@@ -129,6 +127,7 @@ const parseSheet = async (moduleName: string, worksheet: ExcelJS.Worksheet): Pro
 };
 
 const seedRequirements = async (): Promise<void> => {
+  if (!workbookPath) throw new Error('Set EXCEL_WORKBOOK_PATH to a workbook before running the demo seed');
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(workbookPath);
 
@@ -232,6 +231,7 @@ const seedProjects = async (): Promise<void> => {
 };
 
 const seed = async (): Promise<void> => {
+  if (process.env.NODE_ENV === 'production') throw new Error('Demo seeding is disabled in production');
   console.log('Seeding database using workbook at', workbookPath);
   await connectDatabase();
 

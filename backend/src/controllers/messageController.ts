@@ -5,7 +5,7 @@ import { Message } from '../models/Message';
 import { Project } from '../models/Project';
 import { User } from '../models/User';
 import { sendMail } from '../utils/mailer';
-import { getIO } from '../socket';
+import { visibleMessageFilter } from '../services/messageService';
 
 export const sendMessageController = asyncHandler(async (req: Request, res: Response) => {
   const senderId = req.currentUser!._id;
@@ -53,20 +53,6 @@ export const sendMessageController = asyncHandler(async (req: Request, res: Resp
   }
 
   const msg = await Message.create({ project, participants, sender: senderId, text: text.trim() });
-  // Emit a real-time event to all participants' personal rooms
-  try {
-    const io = getIO();
-    const targetRooms = participants
-      .map((p) => p.toString())
-      // ensure the sender also receives the event (in case not included uniquely)
-      .concat(senderId.toString())
-      .reduce((acc: string[], id) => (acc.includes(`user:${id}`) ? acc : acc.concat(`user:${id}`)), []);
-    targetRooms.forEach((room) => io.to(room).emit('message:new', {
-      id: String((msg as any)._id),
-      projectId: project ? (project as any).toString?.() || String(project) : null,
-      senderId: senderId.toString()
-    }));
-  } catch {}
 
   res.status(201).json({ success: true, data: msg });
 });
@@ -76,11 +62,15 @@ export const listMessagesController = asyncHandler(async (req: Request, res: Res
   const { projectId, withUserId, limit } = (req.query || {}) as { projectId?: string; withUserId?: string; limit?: string };
   const lim = Math.min(Math.max(parseInt(limit || '50', 10) || 50, 1), 200);
 
-  let filter: any = { participants: new Types.ObjectId(userId) };
+  let filter: any;
   if (projectId) {
-    filter = { project: new Types.ObjectId(projectId) };
+    const member = await Project.exists({ _id: projectId, $or: [{ students: userId }, { faculty: userId }] });
+    if (!member) return res.status(403).json({ success: false, error: { message: 'Project access required' } });
+    filter = { participants: req.currentUser!._id, project: new Types.ObjectId(projectId) };
   } else if (withUserId) {
-    filter = { participants: { $all: [new Types.ObjectId(userId), new Types.ObjectId(withUserId)] } };
+    filter = { project: null, participants: { $all: [new Types.ObjectId(userId), new Types.ObjectId(withUserId)], $size: 2 } };
+  } else {
+    filter = await visibleMessageFilter(req.currentUser!._id);
   }
 
   const items = await Message.find(filter).sort({ createdAt: -1 }).limit(lim).lean();

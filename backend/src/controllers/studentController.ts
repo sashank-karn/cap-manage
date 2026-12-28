@@ -6,10 +6,10 @@ import { Notification } from '../models/Notification';
 import { Message } from '../models/Message';
 import { Project } from '../models/Project';
 import { Types } from 'mongoose';
-import { getIO } from '../socket';
 import { UserPreference } from '../models/UserPreference';
 import { Submission } from '../models/Submission';
 import { EvaluationHistory } from '../models/EvaluationHistory';
+import { visibleMessageFilter } from '../services/messageService';
 
 export const getDashboardSnapshot = asyncHandler(async (req: Request, res: Response) => {
   const snapshot = await buildStudentDashboardSnapshot(req.currentUser!._id.toString());
@@ -59,7 +59,7 @@ export const markNotificationRead = asyncHandler(async (req: Request, res: Respo
 
 // Messages
 export const listMessages = asyncHandler(async (req: Request, res: Response) => {
-  const items = await Message.find({ participants: req.currentUser!._id }).sort({ createdAt: -1 }).limit(50).lean();
+  const items = await Message.find(await visibleMessageFilter(req.currentUser!._id)).sort({ createdAt: -1 }).limit(50).lean();
   res.json({ success: true, data: items.reverse() });
 });
 
@@ -76,17 +76,6 @@ export const sendMessage = asyncHandler(async (req: Request, res: Response) => {
 
   const msg = await Message.create({ project: project?._id, participants, sender: userId, text });
 
-  try {
-    const io = getIO();
-    for (const p of participants) {
-      io.to(`user:${p.toString()}`).emit('message:new', {
-        id: (msg._id as any).toString(),
-        text: msg.text,
-        sender: userId.toString(),
-        createdAt: msg.createdAt
-      });
-    }
-  } catch {}
 
   res.status(201).json({ success: true, data: msg });
 });

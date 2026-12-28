@@ -36,7 +36,7 @@ export async function runRiskAlerts() {
     const title = 'At-risk students detected';
     const message = `${summary.length} at-risk cases across ${byProject.size} project(s).`;
     await Notification.create({
-      user: new Types.ObjectId(facultyId),
+      recipient: new Types.ObjectId(facultyId),
       title,
       message,
       module: 'reports',

@@ -15,6 +15,24 @@ import {
 } from '../services/authService';
 import { authorize } from '../middleware/authorize';
 import { authenticate } from '../middleware/authenticate';
+import type { IFacultyRequestDocument } from '../models/FacultyRequest';
+import type { IUserDocument } from '../models/User';
+
+const facultyRequestResponse = (request: IFacultyRequestDocument) => {
+  const user = request.user as unknown as IUserDocument | null;
+  return {
+    _id: request._id,
+    user: user ? { _id: user._id, name: user.name, email: user.email } : null,
+    department: request.department,
+    designation: request.designation,
+    expertise: request.expertise,
+    status: request.status,
+    submittedAt: request.submittedAt,
+    reviewedAt: request.reviewedAt,
+    reviewedBy: request.reviewedBy,
+    notes: request.notes
+  };
+};
 
 export const registerStudentHandler = asyncHandler(async (req: Request, res: Response) => {
   await registerStudent(req.body);
@@ -62,7 +80,7 @@ export const listFacultyRequestsHandler = [
     const raw = (req.query.status as string | undefined) ?? 'pending';
     const status = raw === 'approved' || raw === 'rejected' ? raw : 'pending';
     const requests = await listFacultyRequests(status);
-    res.json(success({ requests }));
+    res.json(success({ requests: requests.map(facultyRequestResponse) }));
   })
 ];
 
@@ -70,7 +88,7 @@ export const updateFacultyRequestHandler = [
   authorize(['admin']),
   asyncHandler(async (req: Request, res: Response) => {
     const request = await updateFacultyRequestStatus(req.params.id, req.body.status, req.currentUser!);
-    res.json(success({ request }));
+    res.json(success({ request: facultyRequestResponse(request) }));
   })
 ];
 

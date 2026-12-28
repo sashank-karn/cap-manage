@@ -1,6 +1,7 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 
 const MAX_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 const ALLOWED_EXT = new Set(['.pdf', '.doc', '.docx', '.zip', '.mp4']);
@@ -8,18 +9,15 @@ const ALLOWED_EXT = new Set(['.pdf', '.doc', '.docx', '.zip', '.mp4']);
 const storage = multer.diskStorage({
   destination: (req, _file, cb) => {
     const base = path.resolve(process.cwd(), 'storage', 'submissions');
-    const projectId = (req.body?.projectId as string) || 'unknown-project';
-    const userId = (req as any).currentUser?._id?.toString?.() || 'unknown-user';
-    const milestone = (req.body?.milestoneType as string) || 'general';
-    const dest = path.join(base, projectId, milestone, userId);
+    const userId = req.currentUser?._id.toString();
+    if (!userId) return cb(new Error('Authentication required'), '');
+    const dest = path.join(base, userId);
     fs.mkdirSync(dest, { recursive: true });
     cb(null, dest);
   },
   filename: (_req, file, cb) => {
-    const ts = Date.now();
     const ext = path.extname(file.originalname) || '';
-    const safeBase = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9-_]/g, '_');
-    cb(null, `${ts}-${safeBase}${ext.toLowerCase()}`);
+    cb(null, `${randomUUID()}${ext.toLowerCase()}`);
   }
 });
 

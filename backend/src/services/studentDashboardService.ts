@@ -4,6 +4,7 @@ import { Project } from '../models/Project';
 import { Submission } from '../models/Submission';
 import { Notification } from '../models/Notification';
 import { Message } from '../models/Message';
+import { visibleMessageFilter } from './messageService';
 import { ActivityLog } from '../models/ActivityLog';
 
 export const buildStudentDashboardSnapshot = async (userId: string) => {
@@ -89,7 +90,7 @@ export const buildStudentDashboardSnapshot = async (userId: string) => {
   }));
 
   // Messages
-  const messagesDocs = await Message.find({ participants: uid }).sort({ createdAt: -1 }).limit(10).populate('sender', 'name role').lean();
+  const messagesDocs = await Message.find(await visibleMessageFilter(uid)).sort({ createdAt: -1 }).limit(10).populate('sender', 'name role').lean();
   const messages = messagesDocs
     .reverse()
     .map((m) => ({

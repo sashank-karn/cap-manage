@@ -7,35 +7,16 @@ import { fetchStudentDashboard, getTodos, createTodo, updateTodo, deleteTodo, ge
 import type { StudentDashboardSnapshot } from '../../lib/studentDashboard';
 import clsx from 'classnames';
 
-let ioClient: any;
 
 const StudentDashboardPage = () => {
   const { initialized, user } = useAuth();
   const { data: snapshot, mutate: mutateSnapshot } = useSWR<StudentDashboardSnapshot>(initialized ? 'student-dashboard' : null, fetchStudentDashboard, { refreshInterval: 60000 });
   const { data: todos, mutate: mutateTodos } = useSWR(initialized ? 'todos' : null, getTodos);
   const { data: notifications, mutate: mutateNotifications } = useSWR(initialized ? 'notifications' : null, getNotifications);
-  const { data: messages, mutate: mutateMessages } = useSWR(initialized ? 'messages' : null, getMessages, { refreshInterval: 0 });
+  const { data: messages, mutate: mutateMessages } = useSWR(initialized && user ? ['messages', user._id] : null, getMessages, { refreshInterval: 30000 });
   const { data: prefs, mutate: mutatePrefs } = useSWR(initialized ? 'prefs' : null, getDashboardPrefs);
   const [editingPrefs, setEditingPrefs] = useState(false);
 
-  // socket client for messages
-  useEffect(() => {
-    if (!initialized || !user) return;
-    if (!ioClient) {
-      import('socket.io-client').then(({ io }) => {
-        ioClient = io(process.env.NEXT_PUBLIC_WS_BASE_URL || (process.env.NEXT_PUBLIC_API_BASE_URL?.replace('/api/v1','') || 'http://localhost:5000'), {
-          auth: { userId: user._id }
-        });
-        ioClient.on('message:new', () => {
-          mutateMessages();
-        });
-      });
-    } else {
-      ioClient.auth = { userId: user._id };
-      ioClient.connect();
-    }
-    return () => { try { ioClient?.off('message:new'); } catch {} };
-  }, [initialized, user, mutateMessages]);
 
   if (!initialized) return null;
 

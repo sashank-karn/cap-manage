@@ -26,11 +26,11 @@ export const NavBar = () => {
 
   return (
     <nav className="sticky top-0 z-40 border-b border-slate-200 bg-white/80 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-[120rem] items-center justify-between px-4 py-3 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[120rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <Link href="/" className="text-lg font-semibold text-slate-900">
           CapManage
         </Link>
-        <div className="flex items-center gap-4 text-sm font-medium text-slate-700">
+        <div className="order-3 flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium text-slate-700 lg:order-none lg:w-auto">
           {visibleLinks.map((link) => (
             <Link
               key={link.href}

@@ -6,7 +6,6 @@ import { listFacultyProjects } from '../../../services/projects';
 import { listMessages, sendMessageApi, type Message } from '../../../services/messages';
 import { useAuth } from '../../../context/AuthContext';
 
-let ioClient: any;
 
 const FacultyMessagesPage = () => {
   const [projects, setProjects] = useState<Array<{ _id: string; name: string }>>([]);
@@ -46,6 +45,7 @@ const FacultyMessagesPage = () => {
   }, []);
 
   useEffect(() => {
+    if (!initialized || user?.role !== 'faculty') return;
     let cancel = false;
     const load = async () => {
       try {
@@ -61,46 +61,12 @@ const FacultyMessagesPage = () => {
       } catch {}
     };
     void load();
-    return () => { cancel = true; };
-  }, [projectId, mode, directStudentId]);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 30000);
+    return () => { cancel = true; window.clearInterval(timer); };
+  }, [initialized, user, projectId, mode, directStudentId]);
 
-  // socket client to refresh messages in real-time
-  useEffect(() => {
-    if (!initialized || !user) return;
-    const ensureClient = async () => {
-      if (!ioClient) {
-        const { io } = await import('socket.io-client');
-        ioClient = io(process.env.NEXT_PUBLIC_WS_BASE_URL || (process.env.NEXT_PUBLIC_API_BASE_URL?.replace('/api/v1','') || 'http://localhost:5000'), {
-          auth: { userId: user._id }
-        });
-      } else {
-        ioClient.auth = { userId: user._id };
-        ioClient.connect();
-      }
-      const onNew = () => {
-        // Reload active conversation on new message for this user
-        (async () => {
-          try {
-            if (mode === 'group') {
-              if (!projectId) return;
-              const list = await listMessages({ projectId, limit: 100 });
-              setMessages(list);
-            } else {
-              if (!directStudentId) return;
-              const list = await listMessages({ withUserId: directStudentId, limit: 100 });
-              setMessages(list);
-            }
-          } catch {}
-        })();
-      };
-      ioClient.on('message:new', onNew);
-      return () => {
-        try { ioClient?.off('message:new', onNew); } catch {}
-      };
-    };
-    const disposerPromise = ensureClient();
-    return () => { void disposerPromise.then((d: any) => { if (typeof d === 'function') d(); }); };
-  }, [initialized, user, mode, projectId, directStudentId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
