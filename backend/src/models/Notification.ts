@@ -1,9 +1,9 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export type NotificationChannel = 'in-app' | 'email';
 
 export interface INotification {
-  recipient: Schema.Types.ObjectId;
+  recipient: Types.ObjectId;
   title: string;
   message: string;
   channel: NotificationChannel[];

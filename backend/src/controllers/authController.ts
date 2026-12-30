@@ -17,6 +17,35 @@ import { authorize } from '../middleware/authorize';
 import { authenticate } from '../middleware/authenticate';
 import type { IFacultyRequestDocument } from '../models/FacultyRequest';
 import type { IUserDocument } from '../models/User';
+import { env } from '../config/env';
+import type { CookieOptions } from 'express';
+
+const cookieOptions: CookieOptions = {
+  httpOnly: true,
+  secure: env.NODE_ENV === 'production',
+  sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+  path: '/api/v1/auth'
+};
+
+const allowCookieMutation = (req: Request, res: Response): boolean => {
+  const allowed = [env.FRONTEND_BASE_URL, ...(env.CORS_ALLOWED_ORIGINS?.split(',').map(origin => origin.trim()).filter(Boolean) || [])];
+  if (!req.get('Origin') || !allowed.includes(req.get('Origin')!)) {
+    res.status(403).json({ success: false, error: { message: 'Origin not allowed', code: 403 } });
+    return false;
+  }
+  return true;
+};
+
+const clearAuthCookies = (res: Response): void => {
+  res.clearCookie('capmanage_refresh', cookieOptions);
+  res.clearCookie('capmanage_remember', cookieOptions);
+};
+
+const setAuthCookies = (res: Response, token: string, expiresAt: Date, remember: boolean): void => {
+  const options = remember ? { ...cookieOptions, expires: expiresAt } : cookieOptions;
+  res.cookie('capmanage_refresh', token, options);
+  res.cookie('capmanage_remember', remember ? '1' : '0', options);
+};
 
 const facultyRequestResponse = (request: IFacultyRequestDocument) => {
   const user = request.user as unknown as IUserDocument | null;
@@ -51,16 +80,32 @@ export const verifyEmailHandler = asyncHandler(async (req: Request, res: Respons
 
 export const loginHandler = asyncHandler(async (req: Request, res: Response) => {
   const result = await login(req.body.email, req.body.password, req.ip);
-  res.json(success(result));
+  setAuthCookies(res, result.refreshToken, result.refreshTokenExpiresAt, req.body.remember === true);
+  const { refreshToken: _refreshToken, ...publicResult } = result;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(success(publicResult));
 });
 
 export const refreshHandler = asyncHandler(async (req: Request, res: Response) => {
-  const result = await refreshSession(req.body.refreshToken, req.ip);
-  res.json(success(result));
+  if (!allowCookieMutation(req, res)) return;
+  const token = req.cookies?.capmanage_refresh;
+  if (typeof token !== 'string') return res.status(401).json({ success: false, error: { message: 'Session required', code: 401 } });
+  try {
+    const result = await refreshSession(token, req.ip);
+    setAuthCookies(res, result.refreshToken, result.refreshTokenExpiresAt, req.cookies?.capmanage_remember === '1');
+    const { refreshToken: _refreshToken, ...publicResult } = result;
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(success(publicResult));
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 401) clearAuthCookies(res);
+    throw error;
+  }
 });
 
 export const logoutHandler = asyncHandler(async (req: Request, res: Response) => {
-  await logout(req.body.refreshToken, req.ip);
+  if (!allowCookieMutation(req, res)) return;
+  if (typeof req.cookies?.capmanage_refresh === 'string') await logout(req.cookies.capmanage_refresh, req.ip);
+  clearAuthCookies(res);
   res.json(success({ message: 'Logged out successfully.' }));
 });
 

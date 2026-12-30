@@ -1,4 +1,4 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export type MilestoneType = 'synopsis' | 'midterm' | 'final' | 'custom';
 
@@ -15,8 +15,8 @@ export interface IMilestone {
 export interface IProject {
   name: string;
   description?: string;
-  students: Schema.Types.ObjectId[];
-  faculty?: Schema.Types.ObjectId;
+  students: Types.ObjectId[];
+  faculty?: Types.ObjectId;
   milestones: IMilestone[];
   progressPercent: number;
 }

@@ -1,7 +1,7 @@
 import api from './api';
 import type { VersionInfo } from './submissions';
 
-export type Milestone = 'synopsis' | 'mid-term' | 'final';
+export type Milestone = 'synopsis' | 'midterm' | 'final';
 
 export interface FacultySubmissionItem {
   id: string;
@@ -14,7 +14,7 @@ export interface FacultySubmissionItem {
   totalScore?: number | null;
   latestVersion?: {
     versionNumber: number;
-    fileUrl: string;
+    originalName?: string;
     createdAt: string;
   } | null;
   revisionDueDate?: string | null;

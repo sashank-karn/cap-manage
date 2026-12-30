@@ -1,4 +1,4 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export type SubmissionStatus = 'submitted' | 'under-review' | 'approved' | 'revisions-requested';
 
@@ -27,10 +27,10 @@ export interface ISubmissionVersion {
 }
 
 export interface ISubmission {
-  project: Schema.Types.ObjectId;
+  project: Types.ObjectId;
   milestoneType: string;
-  student: Schema.Types.ObjectId;
-  faculty?: Schema.Types.ObjectId;
+  student: Types.ObjectId;
+  faculty?: Types.ObjectId;
   status: SubmissionStatus;
   versions: ISubmissionVersion[];
   rubricScores?: Record<string, number>;

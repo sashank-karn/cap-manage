@@ -25,7 +25,7 @@ export const connectDatabase = async (): Promise<void> => {
       return;
     } catch (err) {
       lastError = err;
-      console.warn(`MongoDB connection failed for ${uri}. Trying next candidate if available...`);
+      console.warn('MongoDB connection failed. Trying next candidate if available...');
     }
   }
 

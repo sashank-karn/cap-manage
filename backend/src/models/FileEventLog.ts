@@ -1,13 +1,13 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export type FileEventAction = 'upload' | 'download' | 'preview' | 'restore';
 
 export interface IFileEventLog {
-  user: Schema.Types.ObjectId;
+  user: Types.ObjectId;
   action: FileEventAction;
-  submission: Schema.Types.ObjectId;
+  submission: Types.ObjectId;
   versionNumber?: number;
-  project?: Schema.Types.ObjectId;
+  project?: Types.ObjectId;
   milestoneType?: string;
   ip?: string;
   userAgent?: string;

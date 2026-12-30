@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
-import { pipeline } from 'stream';
+import { pipeline, Readable } from 'stream';
 import { promisify } from 'util';
 
 const pipe = promisify(pipeline);
@@ -49,11 +49,27 @@ export async function encryptFile(inputPath: string, outputPath: string): Promis
   };
 }
 
-export async function decryptToStream(meta: EncryptionMeta, inputPath: string, outStream: NodeJS.WritableStream): Promise<void> {
+export async function decryptStream(meta: EncryptionMeta, input: Readable, outStream: NodeJS.WritableStream): Promise<void> {
   const key = getKey();
   const iv = Buffer.from(meta.iv, 'base64');
   const tag = Buffer.from(meta.tag, 'base64');
+  if (meta.algo !== 'aes-256-gcm' || iv.length !== 12 || tag.length !== 16) throw new Error('Invalid encrypted file metadata');
   const decipher = crypto.createDecipheriv(meta.algo, key, iv);
   decipher.setAuthTag(tag);
-  await pipe(fs.createReadStream(inputPath), decipher, outStream as any);
+  // Do not expose plaintext until the GCM authentication tag has been verified.
+  // Uploads are capped at 50 MiB; apply the same bound when reading storage.
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of input) {
+    const ciphertext = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += ciphertext.length;
+    if (size > 50 * 1024 * 1024) throw new Error('Encrypted file exceeds the supported size');
+    chunks.push(decipher.update(ciphertext));
+  }
+  chunks.push(decipher.final());
+  await pipe(Readable.from(chunks), outStream as any);
+}
+
+export async function decryptToStream(meta: EncryptionMeta, inputPath: string, outStream: NodeJS.WritableStream): Promise<void> {
+  return decryptStream(meta, fs.createReadStream(inputPath), outStream);
 }

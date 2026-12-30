@@ -40,8 +40,7 @@ export async function runRiskAlerts() {
       title,
       message,
       module: 'reports',
-      meta: { items: summary.slice(0, 10) },
-      sentAt: null
+      meta: { items: summary.slice(0, 10) }
     });
 
     // Optional: send an email summary

@@ -1,8 +1,8 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface IEvaluationHistory {
-  submission: Schema.Types.ObjectId;
-  faculty: Schema.Types.ObjectId;
+  submission: Types.ObjectId;
+  faculty: Types.ObjectId;
   rubricScores?: Record<string, number>;
   totalScore?: number;
   comments?: string;

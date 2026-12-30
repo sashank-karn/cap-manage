@@ -13,7 +13,6 @@ export interface AuthUser {
 interface AuthResponse {
   accessToken: string;
   accessTokenExpiresAt: string;
-  refreshToken: string;
   refreshTokenExpiresAt: string;
   user: AuthUser;
 }
@@ -42,18 +41,13 @@ export const verifyEmail = async (token: string): Promise<void> => {
   await api.post('/auth/verify-email', { token });
 };
 
-export const login = async (payload: { email: string; password: string }): Promise<AuthResponse> => {
+export const login = async (payload: { email: string; password: string; remember?: boolean }): Promise<AuthResponse> => {
   const { data } = await api.post('/auth/login', payload);
   return data.data as AuthResponse;
 };
 
-export const refreshSession = async (refreshToken: string): Promise<AuthResponse> => {
-  const { data } = await api.post('/auth/refresh', { refreshToken });
-  return data.data as AuthResponse;
-};
-
-export const logout = async (refreshToken: string): Promise<void> => {
-  await api.post('/auth/logout', { refreshToken });
+export const logout = async (): Promise<void> => {
+  await api.post('/auth/logout', {});
 };
 
 export const requestPasswordReset = async (email: string): Promise<void> => {

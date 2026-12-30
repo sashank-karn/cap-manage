@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
-import { ReportSchedule } from '../models/ReportSchedule';
+import { ReportSchedule, type ReportType } from '../models/ReportSchedule';
 import { success } from '../utils/apiResponse';
 
 export const listMySchedules = [
@@ -12,7 +12,7 @@ export const listMySchedules = [
 
 export const createSchedule = [
   asyncHandler(async (req: Request, res: Response) => {
-    const { type, frequency, recipients } = req.body as { type: string; frequency: 'daily'|'weekly'|'monthly'; recipients?: string[] };
+    const { type, frequency, recipients } = req.body as { type: ReportType; frequency: 'daily'|'weekly'|'monthly'; recipients?: string[] };
     const now = new Date();
     const next = frequency === 'daily' ? new Date(now.getTime() + 24*60*60*1000)
       : frequency === 'weekly' ? new Date(now.getTime() + 7*24*60*60*1000)

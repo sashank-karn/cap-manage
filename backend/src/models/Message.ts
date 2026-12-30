@@ -1,9 +1,9 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface IMessage {
-  project?: Schema.Types.ObjectId;
-  participants: Schema.Types.ObjectId[]; // student and faculty ids
-  sender: Schema.Types.ObjectId; // who sent it
+  project?: Types.ObjectId;
+  participants: Types.ObjectId[]; // student and faculty ids
+  sender: Types.ObjectId; // who sent it
   text: string;
 }
 

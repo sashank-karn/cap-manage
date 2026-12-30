@@ -9,13 +9,13 @@ import Link from 'next/link';
 const schema = z.object({
   email: z.string().email('Enter a valid email'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  remember: z.boolean().default(false)
+  remember: z.boolean()
 });
 
 type LoginForm = z.infer<typeof schema>;
 
 const LoginPage = () => {
-  const { login, loading } = useAuth();
+  const { login, loading, initialized } = useAuth();
   const {
     handleSubmit,
     register,
@@ -91,7 +91,7 @@ const LoginPage = () => {
         <button
           type="submit"
           className="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-indigo-200"
-          disabled={loading}
+          disabled={loading || !initialized}
         >
           {loading ? 'Signing in…' : 'Sign in'}
         </button>

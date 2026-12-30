@@ -1,8 +1,8 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface IDocumentVersion {
-  project: Schema.Types.ObjectId;
-  owner: Schema.Types.ObjectId;
+  project: Types.ObjectId;
+  owner: Types.ObjectId;
   fileUrl: string;
   version: number;
   checksum?: string;

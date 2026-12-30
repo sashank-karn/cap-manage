@@ -1,7 +1,7 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface IRefreshToken {
-  user: Schema.Types.ObjectId;
+  user: Types.ObjectId;
   token: string;
   expiresAt: Date;
   createdByIp?: string;

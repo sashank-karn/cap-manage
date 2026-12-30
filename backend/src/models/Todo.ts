@@ -1,7 +1,7 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface ITodo {
-  user: Schema.Types.ObjectId;
+  user: Types.ObjectId;
   title: string;
   completed: boolean;
   dueDate?: Date;

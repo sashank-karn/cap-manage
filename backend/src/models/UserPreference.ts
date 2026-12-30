@@ -1,4 +1,4 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface IDashboardPrefs {
   order: string[]; // widget ids order
@@ -6,11 +6,11 @@ export interface IDashboardPrefs {
 }
 
 export interface INotificationPrefs {
-  mutedProjects: Schema.Types.ObjectId[];
+  mutedProjects: Types.ObjectId[];
 }
 
 export interface IUserPreference {
-  user: Schema.Types.ObjectId;
+  user: Types.ObjectId;
   dashboard?: IDashboardPrefs;
   notifications?: INotificationPrefs;
 }

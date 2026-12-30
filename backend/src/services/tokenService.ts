@@ -119,7 +119,14 @@ export const verifyAccessToken = (token: string): TokenPayload => {
 export const verifyRefreshToken = async (
   token: string
 ): Promise<TokenPayload & { tokenId: string }> => {
-  const payload = jwt.verify(token, env.REFRESH_TOKEN_SECRET as Secret) as TokenPayload & { jti?: string };
+  let payload: TokenPayload & { jti?: string };
+  try {
+    payload = jwt.verify(token, env.REFRESH_TOKEN_SECRET as Secret) as TokenPayload & { jti?: string };
+  } catch {
+    const error = new Error('Invalid or expired refresh token');
+    (error as Error & { statusCode?: number }).statusCode = 401;
+    throw error;
+  }
 
   if (!payload.jti) {
     const error = new Error('Malformed refresh token');
@@ -127,7 +134,7 @@ export const verifyRefreshToken = async (
     throw error;
   }
 
-  const stored = await RefreshToken.findOne({ token: payload.jti });
+  const stored = await RefreshToken.findOne({ token: payload.jti, user: payload.sub });
   if (!stored || stored.revokedAt) {
     const error = new Error('Invalid refresh token');
     (error as Error & { statusCode?: number }).statusCode = 401;
@@ -144,13 +151,18 @@ export const verifyRefreshToken = async (
 };
 
 export const revokeRefreshToken = async (token: string, revokedByIp?: string): Promise<void> => {
-  const payload = jwt.decode(token) as { jti?: string } | null;
+  let payload: { jti?: string; sub?: string };
+  try {
+    payload = jwt.verify(token, env.REFRESH_TOKEN_SECRET as Secret) as { jti?: string; sub?: string };
+  } catch {
+    return;
+  }
   const tokenId = payload?.jti;
   if (!tokenId) {
     return;
   }
 
-  const stored = await RefreshToken.findOne({ token: tokenId });
+  const stored = await RefreshToken.findOne({ token: tokenId, user: payload.sub });
   if (stored) {
     stored.revokedAt = new Date();
     stored.revokedByIp = revokedByIp;
@@ -158,11 +170,11 @@ export const revokeRefreshToken = async (token: string, revokedByIp?: string): P
   }
 };
 
-export const revokeRefreshTokenById = async (id: string, revokedByIp?: string): Promise<void> => {
-  const stored = await RefreshToken.findById(id);
-  if (stored) {
-    stored.revokedAt = new Date();
-    stored.revokedByIp = revokedByIp;
-    await stored.save();
-  }
+export const revokeRefreshTokenById = async (id: string, revokedByIp?: string): Promise<boolean> => {
+  const stored = await RefreshToken.findOneAndUpdate(
+    { _id: id, revokedAt: null, expiresAt: { $gt: new Date() } },
+    { $set: { revokedAt: new Date(), revokedByIp } },
+    { new: true }
+  );
+  return Boolean(stored);
 };

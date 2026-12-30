@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { useRequireAuth } from '../../hooks/useRequireAuth';
 import { fetchSubmissions, postEvaluation, RUBRIC_TEMPLATES, fetchEvaluationHistory, fetchSubmissionVersions, fetchNotifications, markNotificationRead, getNotificationPrefs, fetchFacultyProjects, muteProjectNotifications, unmuteProjectNotifications, type EvaluationHistoryItem, type FacultySubmissionItem, type Milestone } from '../../services/faculty';
-import type { VersionInfo } from '../../services/submissions';
+import { openSubmissionFile, type VersionInfo } from '../../services/submissions';
 import clsx from 'classnames';
 import { publishToast } from '../../lib/toast';
 
@@ -42,7 +42,7 @@ const FacultyPage = () => {
       {/* Tabs for milestones */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
-          {(['all','synopsis','mid-term','final'] as Tab[]).map((t) => (
+          {(['all','synopsis','midterm','final'] as Tab[]).map((t) => (
             <button key={t} onClick={() => { setTab(t); setPage(1); }} className={clsx('rounded-full px-3 py-1 text-xs font-medium', tab === t ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>
               {t === 'all' ? 'All' : t.replace('-', ' ').replace(/\b\w/g, (m) => m.toUpperCase())}
             </button>
@@ -162,8 +162,6 @@ const FacultyPage = () => {
 
 export default FacultyPage;
 
-const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:5000/api/v1';
-
 const SubmissionRow = ({ item, onUpdated }: { item: FacultySubmissionItem; onUpdated: () => void }) => {
   const [open, setOpen] = useState(false);
 
@@ -177,14 +175,13 @@ const SubmissionRow = ({ item, onUpdated }: { item: FacultySubmissionItem; onUpd
       <td className="px-4 py-3 capitalize">{item.milestoneType.replace('-', ' ')}</td>
       <td className="px-4 py-3">
         {item.latestVersion?.versionNumber ? (
-          <a
-            href={`${apiBase}/student/submissions/${item.id}/versions/${item.latestVersion.versionNumber}/download`}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() => void openSubmissionFile(item.id, item.latestVersion!.versionNumber, false).catch(() => publishToast('Unable to download this file.', 'error'))}
             className="text-indigo-600 hover:underline"
           >
             Download v{item.latestVersion.versionNumber}
-          </a>
+          </button>
         ) : (
           <span className="text-slate-400">—</span>
         )}
@@ -290,9 +287,9 @@ const EvaluateDialog = ({ item, onClose, onUpdated }: { item: FacultySubmissionI
           <h3 className="text-sm font-semibold text-slate-900">Evaluate • {item.student} • {item.milestoneType}</h3>
           <div className="ml-auto flex items-center gap-3">
             {item.latestVersion?.versionNumber && (
-              <a href={`${apiBase}/student/submissions/${item.id}/versions/${item.latestVersion.versionNumber}/download`} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 hover:underline">
+              <button type="button" onClick={() => void openSubmissionFile(item.id, item.latestVersion!.versionNumber, false).catch(() => publishToast('Unable to download this file.', 'error'))} className="text-xs text-indigo-600 hover:underline">
                 Download latest (v{item.latestVersion.versionNumber})
-              </a>
+              </button>
             )}
             <button onClick={onClose} className="rounded-md border border-slate-200 px-2 py-1 text-xs">Close</button>
           </div>
@@ -339,7 +336,7 @@ const EvaluateDialog = ({ item, onClose, onUpdated }: { item: FacultySubmissionI
                         <span className="font-medium">v{v.versionNumber}</span>
                         <span className="ml-2 text-slate-500">{new Date(v.createdAt).toLocaleString()}</span>
                       </div>
-                      <a className="text-indigo-600 hover:underline" target="_blank" rel="noreferrer" href={`${apiBase}/student/submissions/${item.id}/versions/${v.versionNumber}/download`}>Download</a>
+                      <button type="button" className="text-indigo-600 hover:underline" onClick={() => void openSubmissionFile(item.id, v.versionNumber, false).catch(() => publishToast('Unable to download this file.', 'error'))}>Download</button>
                     </li>
                   ))}
                 </ul>

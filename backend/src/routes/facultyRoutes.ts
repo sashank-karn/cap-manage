@@ -20,7 +20,7 @@ router.get('/submissions', listSubmissions);
 const evaluateSchema = z.object({
   params: z.object({ id: z.string().length(24) }),
   body: z.object({
-    rubricScores: z.record(z.number()).optional(),
+    rubricScores: z.record(z.string(), z.number()).optional(),
     comments: z.string().optional(),
     status: z.enum(['submitted', 'under-review', 'approved', 'revisions-requested']).optional(),
     revisionDueDate: z.string().optional()

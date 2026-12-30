@@ -1,331 +1,108 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { isAxiosError } from 'axios';
-import {
-  login as loginRequest,
-  logout as logoutRequest,
-  registerFaculty,
-  registerStudent,
-  refreshSession,
-  type AuthUser
-} from '../services/auth';
-import { setAccessToken } from '../services/api';
+import { login as loginRequest, logout as logoutRequest, registerFaculty, registerStudent, type AuthUser } from '../services/auth';
+import { refreshClientSession, setAccessToken, withSessionLock } from '../services/api';
 import { publishToast } from '../lib/toast';
-
-type StorageMode = 'local' | 'session';
-
-interface PersistedSession {
-  user: AuthUser | null;
-  accessToken: string | null;
-  refreshToken: string | null;
-}
 
 interface AuthContextValue {
   user: AuthUser | null;
-  accessToken: string | null;
-  refreshToken: string | null;
   loading: boolean;
   initialized: boolean;
   login: (email: string, password: string, options?: { remember?: boolean }) => Promise<void>;
   logout: () => Promise<void>;
-  registerStudent: (payload: {
-    name: string;
-    email: string;
-    enrollmentId: string;
-    password: string;
-  }) => Promise<void>;
-  registerFaculty: (payload: {
-    name: string;
-    email: string;
-    password: string;
-    department: string;
-    designation: string;
-    expertise?: string;
-  }) => Promise<void>;
+  registerStudent: (payload: { name: string; email: string; enrollmentId: string; password: string }) => Promise<void>;
+  registerFaculty: (payload: { name: string; email: string; password: string; department: string; designation: string; expertise?: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-const STORAGE_KEY = 'capmanage.auth';
-
-const emptySession: PersistedSession = {
-  user: null,
-  accessToken: null,
-  refreshToken: null
-};
-
-const readSession = (storage: Storage): PersistedSession | null => {
-  const raw = storage.getItem(STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as PersistedSession;
-    if (!parsed || typeof parsed !== 'object') {
-      throw new Error('Invalid session payload');
-    }
-    return {
-      user: parsed.user ?? null,
-      accessToken: parsed.accessToken ?? null,
-      refreshToken: parsed.refreshToken ?? null
-    };
-  } catch (error) {
-    console.warn('Failed to parse persisted auth state', error);
-    storage.removeItem(STORAGE_KEY);
-    return null;
-  }
-};
-
-const clearPersistedSession = (): void => {
-  if (typeof window === 'undefined') return;
-  window.localStorage.removeItem(STORAGE_KEY);
-  window.sessionStorage.removeItem(STORAGE_KEY);
-};
-
-const loadPersistedSession = (): { session: PersistedSession; mode: StorageMode | null } => {
-  if (typeof window === 'undefined') {
-    return { session: emptySession, mode: null };
-  }
-
-  const localSession = readSession(window.localStorage);
-  if (localSession) {
-    return { session: localSession, mode: 'local' };
-  }
-
-  const sessionSession = readSession(window.sessionStorage);
-  if (sessionSession) {
-    return { session: sessionSession, mode: 'session' };
-  }
-
-  return { session: emptySession, mode: null };
-};
-
-const persistSession = (session: PersistedSession, mode: StorageMode | null): void => {
-  if (typeof window === 'undefined') return;
-
-  if (!session.user || !session.accessToken || !session.refreshToken || !mode) {
-    clearPersistedSession();
-    return;
-  }
-
-  const targetStorage = mode === 'local' ? window.localStorage : window.sessionStorage;
-  const oppositeStorage = mode === 'local' ? window.sessionStorage : window.localStorage;
-
-  oppositeStorage.removeItem(STORAGE_KEY);
-  targetStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify({
-      user: session.user,
-      accessToken: session.accessToken,
-      refreshToken: session.refreshToken
-    })
-  );
-};
-
-const extractApiErrorMessage = (error: unknown, fallback: string): string => {
-  if (isAxiosError(error)) {
-    const apiMessage = (error.response?.data as { error?: { message?: string } } | undefined)?.error?.message;
-    return apiMessage ?? error.message ?? fallback;
-  }
-
-  if (error instanceof Error) {
-    return error.message || fallback;
-  }
-
-  return fallback;
+const errorMessage = (error: unknown, fallback: string): string => {
+  if (isAxiosError(error)) return (error.response?.data as { error?: { message?: string } } | undefined)?.error?.message || fallback;
+  return error instanceof Error ? error.message : fallback;
 };
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const pathname = usePathname();
-  const [{ session: initialSession, mode: initialMode }] = useState(loadPersistedSession);
-
-  const [user, setUser] = useState<AuthUser | null>(initialSession.user);
-  const [accessToken, setAccessTokenState] = useState<string | null>(initialSession.accessToken);
-  const [refreshToken, setRefreshToken] = useState<string | null>(initialSession.refreshToken);
-  const [storageMode, setStorageMode] = useState<StorageMode | null>(initialMode);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(false);
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
-    setAccessToken(accessToken);
-  }, [accessToken]);
-
-  useEffect(() => {
-    if (!storageMode) {
-      if (!user && !accessToken && !refreshToken) {
-        clearPersistedSession();
-      }
-      return;
-    }
-    persistSession({ user, accessToken, refreshToken }, storageMode);
-  }, [user, accessToken, refreshToken, storageMode]);
-
-  const resetSession = useCallback(() => {
-    setUser(null);
-    setAccessTokenState(null);
-    setRefreshToken(null);
-    setAccessToken(null);
-    setStorageMode(null);
-    clearPersistedSession();
+    let active = true;
+    // Remove tokens written by older versions of the application.
+    try {
+      localStorage.removeItem('capmanage.auth');
+      sessionStorage.removeItem('capmanage.auth');
+    } catch { /* Storage may be disabled in the browser. */ }
+    void refreshClientSession().then(session => {
+      if (active) setUser(session.user);
+    }).catch(() => {
+      if (active) setAccessToken(null);
+    }).finally(() => {
+      if (active) setInitialized(true);
+    });
+    return () => { active = false; };
   }, []);
 
-  const refresh = useCallback(async () => {
-    if (!refreshToken) return;
-    try {
-      const response = await refreshSession(refreshToken);
-      setUser(response.user);
-      setAccessTokenState(response.accessToken);
-      setRefreshToken(response.refreshToken);
-      setAccessToken(response.accessToken);
-    } catch (error) {
-      console.error('Failed to refresh session', error);
-      resetSession();
-    }
-  }, [refreshToken, resetSession]);
-
   useEffect(() => {
-    let cancelled = false;
-
-    if (user) {
-      setInitialized(true);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    if (!refreshToken) {
-      setInitialized(true);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const bootstrap = async () => {
-      try {
-        await refresh();
-      } finally {
-        if (!cancelled) {
-          setInitialized(true);
-        }
-      }
+    const expire = () => { setUser(null); setAccessToken(null); window.location.assign('/login'); };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === 'capmanage.logout') window.location.assign('/login');
     };
+    window.addEventListener('capmanage:session-expired', expire);
+    window.addEventListener('storage', handleStorage);
+    return () => { window.removeEventListener('capmanage:session-expired', expire); window.removeEventListener('storage', handleStorage); };
+  }, []);
 
-    void bootstrap();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user, refreshToken, refresh]);
-
-  const handleLogin = useCallback(
-    async (email: string, password: string, options?: { remember?: boolean }) => {
-      setLoading(true);
-      try {
-        const response = await loginRequest({ email, password });
-        setUser(response.user);
-        setAccessTokenState(response.accessToken);
-        setRefreshToken(response.refreshToken);
-        setAccessToken(response.accessToken);
-        setStorageMode(options?.remember ? 'local' : 'session');
-        setInitialized(true);
-        publishToast(`Welcome back, ${response.user.name}!`, 'success');
-          if (pathname === '/login' || pathname === '/register') {
-            // Send users to the role-aware home. The '/' page will route admins to /admin
-            // and show faculty/students their respective home content.
-            router.push('/');
-        }
-      } catch (error) {
-        const message = extractApiErrorMessage(error, 'Unable to sign in. Check your credentials.');
-        publishToast(message, 'error');
-        throw error;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [pathname, router]
-  );
+  const handleLogin = useCallback(async (email: string, password: string, options?: { remember?: boolean }) => {
+    setLoading(true);
+    try {
+      const session = await loginRequest({ email, password, remember: options?.remember });
+      setAccessToken(session.accessToken);
+      setUser(session.user);
+      setInitialized(true);
+      publishToast(`Welcome back, ${session.user.name}!`, 'success');
+      if (pathname === '/login' || pathname === '/register') router.push('/');
+    } catch (error) {
+      publishToast(errorMessage(error, 'Unable to sign in. Check your credentials.'), 'error');
+      throw error;
+    } finally { setLoading(false); }
+  }, [pathname, router]);
 
   const handleLogout = useCallback(async () => {
-    if (refreshToken) {
-      try {
-        await logoutRequest(refreshToken);
-      } catch (error) {
-        console.warn('Logout request failed', error);
-      }
-    }
-    resetSession();
-        // Send users back to role-aware home instead of the old dashboard
-        router.push('/');
-  }, [refreshToken, resetSession, router]);
+    try { await withSessionLock(logoutRequest); } catch { publishToast('Could not sign out on the server. Please try again.', 'error'); return; }
+    setAccessToken(null);
+    setUser(null);
+    try { localStorage.setItem('capmanage.logout', String(Date.now())); } catch { /* Storage is optional. */ }
+    window.location.assign('/login');
+  }, []);
 
-  const handleRegisterStudent = useCallback(
-    async (payload: { name: string; email: string; enrollmentId: string; password: string }) => {
-      try {
-        await registerStudent(payload);
-        publishToast('Student registration submitted. Check your email to verify.', 'success');
-        router.push('/login');
-      } catch (error) {
-        const message = extractApiErrorMessage(error, 'Unable to register student account.');
-        publishToast(message, 'error');
-        throw error;
-      }
-    },
-    [router]
-  );
+  const handleRegisterStudent = useCallback(async (payload: { name: string; email: string; enrollmentId: string; password: string }) => {
+    try {
+      await registerStudent(payload);
+      publishToast('Student registration submitted. Check your email to verify.', 'success');
+      router.push('/login');
+    } catch (error) { publishToast(errorMessage(error, 'Unable to register student account.'), 'error'); throw error; }
+  }, [router]);
 
-  const handleRegisterFaculty = useCallback(
-    async (payload: {
-      name: string;
-      email: string;
-      password: string;
-      department: string;
-      designation: string;
-      expertise?: string;
-    }) => {
-      try {
-        await registerFaculty(payload);
-        publishToast('Faculty registration received. Await admin approval.', 'info');
-        router.push('/login');
-      } catch (error) {
-        const message = extractApiErrorMessage(error, 'Unable to register faculty account.');
-        publishToast(message, 'error');
-        throw error;
-      }
-    },
-    [router]
-  );
+  const handleRegisterFaculty = useCallback(async (payload: { name: string; email: string; password: string; department: string; designation: string; expertise?: string }) => {
+    try {
+      await registerFaculty(payload);
+      publishToast('Faculty registration received. Await admin approval.', 'info');
+      router.push('/login');
+    } catch (error) { publishToast(errorMessage(error, 'Unable to register faculty account.'), 'error'); throw error; }
+  }, [router]);
 
-  const value = useMemo<AuthContextValue>(
-    () => ({
-      user,
-      accessToken,
-      refreshToken,
-      loading,
-      initialized,
-      login: handleLogin,
-      logout: handleLogout,
-      registerStudent: handleRegisterStudent,
-      registerFaculty: handleRegisterFaculty
-    }),
-    [user, accessToken, refreshToken, loading, initialized, handleLogin, handleLogout, handleRegisterStudent, handleRegisterFaculty]
-  );
-
+  const value = useMemo(() => ({ user, loading, initialized, login: handleLogin, logout: handleLogout, registerStudent: handleRegisterStudent, registerFaculty: handleRegisterFaculty }), [user, loading, initialized, handleLogin, handleLogout, handleRegisterStudent, handleRegisterFaculty]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = (): AuthContextValue => {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };

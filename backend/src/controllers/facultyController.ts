@@ -12,9 +12,12 @@ import { env } from '../config/env';
 export const listSubmissions = asyncHandler(async (req: Request, res: Response) => {
   const facultyId = req.currentUser!._id;
   const milestone = (req.query.milestone as string | undefined) || undefined;
-  const search = (req.query.search as string | undefined)?.trim();
-  const page = Math.max(1, parseInt((req.query.page as string) || '1', 10));
-  const limit = Math.min(50, Math.max(1, parseInt((req.query.limit as string) || '20', 10)));
+  const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+  const search = rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rawPage = Number(req.query.page);
+  const rawLimit = Number(req.query.limit);
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const limit = Number.isSafeInteger(rawLimit) && rawLimit > 0 ? Math.min(50, rawLimit) : 20;
 
   // Projects supervised by this faculty
   const projects = await Project.find({ faculty: new Types.ObjectId(facultyId) }, { _id: 1 }).lean();
@@ -48,7 +51,11 @@ export const listSubmissions = asyncHandler(async (req: Request, res: Response) 
     studentEmail: (s.student as any)?.email || '-',
     status: s.status,
     updatedAt: s.updatedAt,
-    latestVersion: s.versions?.length ? s.versions[s.versions.length - 1] : null,
+    latestVersion: s.versions?.length ? {
+      versionNumber: s.versions[s.versions.length - 1].versionNumber,
+      createdAt: s.versions[s.versions.length - 1].createdAt,
+      originalName: s.versions[s.versions.length - 1].originalName
+    } : null,
     totalScore: s.totalScore ?? null,
     revisionDueDate: (s as any).revisionDueDate ?? null
   }));

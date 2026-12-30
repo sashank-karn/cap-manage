@@ -1,9 +1,9 @@
-import { Schema, model, type Document, type Model } from 'mongoose';
+import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
 export interface IReportSnapshot {
   module: string;
   scope: 'student' | 'faculty' | 'admin';
-  owner: Schema.Types.ObjectId;
+  owner: Types.ObjectId;
   filters?: Record<string, unknown>;
   payload: Record<string, unknown>;
   generatedAt: Date;

@@ -1,33 +1,20 @@
 "use client";
 
-import { useEffect, useState } from 'react';
 import { StudentHeader } from '../../../components/student/StudentHeader';
 import { ProjectProgress } from '../../../components/student/ProjectProgress';
 import { MilestoneChart } from '../../../components/student/MilestoneChart';
 import { SubmissionTable } from '../../../components/student/SubmissionTable';
-import { sampleStudentDashboard, type StudentDashboardSnapshot } from '../../../lib/studentDashboard';
-import { fetchStudentDashboard } from '../../../services/studentDashboard';
+import { useStudentSnapshot } from '../../../hooks/useStudentSnapshot';
 import { RoleGate } from '../../../components/RoleGate';
 
 const StudentProgressPage = () => {
-  const [data, setData] = useState<StudentDashboardSnapshot>(sampleStudentDashboard);
-
-  useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const snap = await fetchStudentDashboard();
-        if (mounted) setData(snap);
-      } catch {}
-    };
-    void load();
-  }, []);
+  const { data, error } = useStudentSnapshot();
 
   return (
     <RoleGate roles={["student"]}>
       <div className="space-y-4">
         <StudentHeader title="Submissions & Progress" />
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {error ? <p role="alert">Unable to load progress. Please try again.</p> : !data ? <p>Loading progress…</p> : <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <ProjectProgress data={data} />
             <div className="mt-4">
@@ -37,7 +24,7 @@ const StudentProgressPage = () => {
           <div>
             <MilestoneChart data={data} />
           </div>
-        </div>
+        </div>}
       </div>
     </RoleGate>
   );

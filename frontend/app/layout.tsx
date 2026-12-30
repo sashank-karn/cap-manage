@@ -22,6 +22,12 @@ const RootLayout = ({ children }: { children: ReactNode }) => {
               {children}
             </div>
           </main>
+          <footer className="border-t border-slate-200 px-4 py-5 text-center text-sm text-slate-600">
+            Need help?{' '}
+            <a className="font-medium text-indigo-700 hover:underline" href="mailto:contact@sashankkarn.com.np">
+              Contact us
+            </a>
+          </footer>
           <ToastContainer />
         </AuthProvider>
       </body>

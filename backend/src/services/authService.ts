@@ -248,7 +248,9 @@ export const refreshSession = async (refreshToken: string, ipAddress?: string): 
 
   assertAccountStatus(user);
 
-  await revokeRefreshTokenById(payload.tokenId, ipAddress);
+  if (!await revokeRefreshTokenById(payload.tokenId, ipAddress)) {
+    throw buildApiError('Invalid refresh token', 401);
+  }
   const tokenPair = await generateTokenPair(user, ipAddress);
 
   return {

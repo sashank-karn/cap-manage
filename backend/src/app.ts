@@ -7,7 +7,6 @@ import rateLimit from 'express-rate-limit';
 import swaggerUi from 'swagger-ui-express';
 import swaggerJsdoc from 'swagger-jsdoc';
 import routes from './routes';
-import path from 'path';
 import { errorHandler } from './middleware/errorHandler';
 import { env } from './config/env';
 
@@ -26,15 +25,16 @@ app.use(
       // Allow server-to-server or tools without Origin header, especially in development
       if (!origin) return callback(null, true);
       if (corsAllowList.includes(origin)) return callback(null, true);
-      return callback(new Error(`CORS: Origin ${origin} not allowed`));
+      const error = new Error('Origin not allowed') as Error & { statusCode: number };
+      error.statusCode = 403;
+      return callback(error);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    exposedHeaders: ['Content-Disposition']
   })
 );
-// Handle preflight quickly
-app.options('*', cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -78,7 +78,7 @@ app.use('/api/v1', routes);
 // Private storage: do not expose storage directory directly; downloads go through guarded routes.
 // However, serve a minimal health check for storage presence (optional):
 app.get('/storage/health', (_req: Request, res: Response) => {
-  res.json({ success: true, data: { path: path.resolve(process.cwd(), 'storage') } });
+  res.json({ success: true, data: { status: 'ok' } });
 });
 
 app.use(errorHandler);

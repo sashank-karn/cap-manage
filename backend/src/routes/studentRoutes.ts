@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/authenticate';
+import { authorize } from '../middleware/authorize';
 import { validateRequest } from '../middleware/validateRequest';
 import { z } from 'zod';
 import {
@@ -51,7 +52,7 @@ router.post('/preferences/dashboard', validateRequest(z.object({ body: z.object(
 // Submissions & Milestones
 // Note: multipart/form-data fields are parsed by multer inside the controller.
 // Do not use validateRequest here, as express doesn't parse multipart before multer runs.
-router.post('/submissions/upload', uploadSubmission);
+router.post('/submissions/upload', authorize(['student']), uploadSubmission);
 router.get(
   '/submissions/versions',
   vr(z.object({ query: z.object({ projectId: z.string().length(24), milestoneType: z.string().min(1), studentId: z.string().length(24).optional() }) })),

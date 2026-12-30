@@ -6,32 +6,46 @@ import { Types } from 'mongoose';
 import { Submission } from '../models/Submission';
 import crypto from 'crypto';
 import fs from 'fs';
-import path from 'path';
+import { pipeline } from 'stream/promises';
 import { Notification } from '../models/Notification';
 import { User } from '../models/User';
 import { sendMail } from '../utils/mailer';
 import { env } from '../config/env';
 import { UserPreference } from '../models/UserPreference';
-import { encryptFile, decryptToStream } from '../utils/encryption';
+import { encryptFile, decryptStream } from '../utils/encryption';
 import { avScanFile } from '../utils/avScan';
 import { FileEventLog } from '../models/FileEventLog';
+import { storeEncryptedFile, openStoredFile, duplicateStoredFile, deleteStoredFile, isRemoteFile } from '../services/fileStorage';
+
+const safeFilename = (name: unknown, version: number): string =>
+  String(name || `submission-v${version}`).replace(/[^\x20-\x7e]|["\\]/g, '_');
 
 export const uploadSubmission = asyncHandler(async (req: Request, res: Response) => {
   const studentId = req.currentUser!._id.toString();
   // First run multer to parse the file
-  await new Promise<void>((resolve, reject) => {
-    uploadSingle(req as any, res as any, (err: any) => {
-      if (err) return reject(err);
-      resolve();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      uploadSingle(req as any, res as any, (err: any) => {
+        if (err) return reject(err);
+        resolve();
+      });
     });
-  }).catch((err) => {
+  } catch (err: any) {
     const msg = err?.message || 'Upload failed';
-    res.status(400).json({ success: false, error: { message: msg, allowed: allowedFormatsDescription() } });
-    throw err; // stop handler
-  });
+    return res.status(400).json({ success: false, error: { message: msg, allowed: allowedFormatsDescription() } });
+  }
 
   const { projectId, milestoneType } = req.body as { projectId: string; milestoneType: string };
   if (!req.file) return res.status(400).json({ success: false, error: { message: 'File is required' } });
+  const filePath = req.file.path;
+  const encPath = `${filePath}.enc`;
+  let persisted = false;
+  let storedFile: string | undefined;
+  let result: { id: string; version: number } | undefined;
+  try {
+  if (!Types.ObjectId.isValid(projectId) || typeof milestoneType !== 'string' || !milestoneType.trim() || milestoneType.length > 100) {
+    return res.status(400).json({ success: false, error: { message: 'Valid project and milestone are required' } });
+  }
 
   // Validate membership
   const project = await Project.findById(projectId).lean();
@@ -41,27 +55,27 @@ export const uploadSubmission = asyncHandler(async (req: Request, res: Response)
 
   // Compute checksum of plaintext upload, then encrypt-at-rest and remove plaintext
   const upload = req.file as Express.Multer.File;
-  const filePath = (upload as any).path as string;
   const hash = crypto.createHash('sha256');
   const buf = fs.readFileSync(filePath);
   hash.update(buf);
   const checksum = hash.digest('hex');
 
-  // Anti-virus scan (best-effort, non-blocking)
+  // Production uploads must pass a configured malware scanner.
   const av = await avScanFile(filePath);
+  if (av.status === 'infected') return res.status(400).json({ success: false, error: { message: 'File rejected by malware scan' } });
+  if (env.NODE_ENV === 'production' && av.status !== 'clean') {
+    return res.status(503).json({ success: false, error: { message: 'File scanning is temporarily unavailable' } });
+  }
 
   // Encrypt to .enc alongside original, then delete plaintext
-  const encPath = `${filePath}.enc`;
   let encMeta: any | undefined;
   try {
     encMeta = await encryptFile(filePath, encPath);
-    try { fs.unlinkSync(filePath); } catch {}
   } catch (e) {
-    // If encryption fails in production, abort; in dev, proceed with plaintext but mark enc absent
-    if (process.env.NODE_ENV === 'production') {
-      return res.status(500).json({ success: false, error: { message: 'Failed to secure file' } });
-    }
+    return res.status(500).json({ success: false, error: { message: 'Failed to secure file' } });
   }
+
+  storedFile = await storeEncryptedFile(encPath, studentId);
 
   // Find or create submission
   const sub = await Submission.findOne({ project: new Types.ObjectId(projectId), milestoneType, student: new Types.ObjectId(studentId) }).lean(false);
@@ -70,7 +84,7 @@ export const uploadSubmission = asyncHandler(async (req: Request, res: Response)
 
   const version = {
     versionNumber: nextVersion,
-    fileUrl: encMeta ? encPath : filePath,
+    fileUrl: storedFile,
     checksum,
     createdAt: new Date(),
     originalName: upload.originalname,
@@ -92,6 +106,7 @@ export const uploadSubmission = asyncHandler(async (req: Request, res: Response)
     submission.versions.push(version);
   }
   await submission!.save();
+  persisted = true;
 
   // Log file event (upload)
   try {
@@ -158,7 +173,18 @@ export const uploadSubmission = asyncHandler(async (req: Request, res: Response)
     console.warn('Upload email notification failed (ignored).');
   }
 
-  res.status(201).json({ success: true, data: { id: (submission!._id as any).toString(), version: nextVersion } });
+  result = { id: (submission!._id as any).toString(), version: nextVersion };
+  } finally {
+    if (!persisted && storedFile && isRemoteFile(storedFile)) {
+      try { await deleteStoredFile(storedFile); } catch { console.error('Failed to remove uncommitted encrypted object'); }
+    }
+    for (const temporaryPath of persisted && storedFile && !isRemoteFile(storedFile) ? [filePath] : [filePath, encPath]) {
+      try { await fs.promises.unlink(temporaryPath); } catch (error: any) {
+        if (error?.code !== 'ENOENT') console.error('Failed to remove temporary upload', error);
+      }
+    }
+  }
+  return res.status(201).json({ success: true, data: result });
 });
 
 export const listSubmissionVersions = asyncHandler(async (req: Request, res: Response) => {
@@ -189,7 +215,7 @@ export const downloadSubmissionVersion = asyncHandler(async (req: Request, res: 
   if (!sub) return res.status(404).json({ success: false, error: { message: 'Submission not found' } });
 
   const proj = sub.project as any;
-  const isStudent = sub.student.toString() === userId;
+  const isStudent = sub.student.toString() === userId && !!proj?.students?.some((student: any) => student.toString() === userId);
   const isFaculty = (proj?.faculty?.toString?.() || proj?.faculty) === userId;
   if (!(isStudent || isFaculty)) return res.status(403).json({ success: false, error: { message: 'Not authorized' } });
 
@@ -197,14 +223,14 @@ export const downloadSubmissionVersion = asyncHandler(async (req: Request, res: 
   const v = sub.versions.find((x) => x.versionNumber === vNum);
   if (!v) return res.status(404).json({ success: false, error: { message: 'Version not found' } });
 
-  const abs = path.resolve(v.fileUrl);
+  const input = await openStoredFile(v.fileUrl);
   // If encrypted, decrypt on-the-fly to response
   if ((v as any).enc && (v as any).enc.iv && (v as any).enc.tag) {
-    const filename = (v as any).originalName || `submission-v${v.versionNumber}`;
+    const filename = safeFilename((v as any).originalName, v.versionNumber);
     const contentType = (v as any).mimeType || 'application/octet-stream';
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/"/g, '')}"`);
-    await decryptToStream((v as any).enc, abs, res);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    await decryptStream((v as any).enc, input, res);
     // Log download
     try {
       await FileEventLog.create({
@@ -221,7 +247,9 @@ export const downloadSubmissionVersion = asyncHandler(async (req: Request, res: 
     return;
   }
   // Legacy plaintext fallback
-  res.download(abs);
+  res.setHeader('Content-Type', (v as any).mimeType || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeFilename((v as any).originalName, v.versionNumber)}"`);
+  await pipeline(input, res);
   try {
     await FileEventLog.create({
       user: new Types.ObjectId(userId),
@@ -244,7 +272,7 @@ export const previewSubmissionVersion = asyncHandler(async (req: Request, res: R
   if (!sub) return res.status(404).json({ success: false, error: { message: 'Submission not found' } });
 
   const proj = sub.project as any;
-  const isStudent = sub.student.toString() === userId;
+  const isStudent = sub.student.toString() === userId && !!proj?.students?.some((student: any) => student.toString() === userId);
   const isFaculty = (proj?.faculty?.toString?.() || proj?.faculty) === userId;
   if (!(isStudent || isFaculty)) return res.status(403).json({ success: false, error: { message: 'Not authorized' } });
 
@@ -252,13 +280,15 @@ export const previewSubmissionVersion = asyncHandler(async (req: Request, res: R
   const v = sub.versions.find((x) => x.versionNumber === vNum);
   if (!v) return res.status(404).json({ success: false, error: { message: 'Version not found' } });
 
-  const abs = path.resolve(v.fileUrl);
-  const filename = (v as any).originalName || `submission-v${v.versionNumber}`;
-  const contentType = (v as any).mimeType || 'application/octet-stream';
-  res.setHeader('Content-Type', contentType);
-  res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/"/g, '')}"`);
+  const input = await openStoredFile(v.fileUrl);
+  const filename = safeFilename((v as any).originalName, v.versionNumber);
+  const contentType = String((v as any).mimeType || '').toLowerCase();
+  const canPreview = contentType === 'application/pdf' || contentType === 'video/mp4';
+  res.setHeader('Content-Type', canPreview ? contentType : 'application/octet-stream');
+  res.setHeader('Content-Disposition', `${canPreview ? 'inline' : 'attachment'}; filename="${filename}"`);
+  res.setHeader('Content-Security-Policy', 'sandbox');
   if ((v as any).enc && (v as any).enc.iv && (v as any).enc.tag) {
-    await decryptToStream((v as any).enc, abs, res);
+    await decryptStream((v as any).enc, input, res);
     try {
       await FileEventLog.create({
         user: new Types.ObjectId(userId),
@@ -274,7 +304,7 @@ export const previewSubmissionVersion = asyncHandler(async (req: Request, res: R
     return;
   }
   // Legacy plaintext fallback
-  fs.createReadStream(abs).pipe(res);
+  await pipeline(input, res);
   try {
     await FileEventLog.create({
       user: new Types.ObjectId(userId),
@@ -350,7 +380,7 @@ export const restoreSubmissionVersion = asyncHandler(async (req: Request, res: R
   const sub = await Submission.findById(id).populate('project').lean(false);
   if (!sub) return res.status(404).json({ success: false, error: { message: 'Submission not found' } });
   const proj = sub.project as any;
-  const isStudent = sub.student.toString() === userId;
+  const isStudent = sub.student.toString() === userId && !!proj?.students?.some((student: any) => student.toString() === userId);
   const isFaculty = (proj?.faculty?.toString?.() || proj?.faculty) === userId;
   if (!(isStudent || isFaculty)) return res.status(403).json({ success: false, error: { message: 'Not authorized' } });
 
@@ -363,12 +393,8 @@ export const restoreSubmissionVersion = asyncHandler(async (req: Request, res: R
   if (sub.versions?.length) nextVersion = sub.versions[sub.versions.length - 1].versionNumber + 1;
 
   // Duplicate the encrypted file to a new fileUrl (so historical files remain immutable)
-  const src = v.fileUrl;
-  const ext = path.extname(src);
-  const dir = path.dirname(src);
-  const base = path.basename(src, ext);
-  const dest = path.join(dir, `${Date.now()}-${base}${ext}`);
-  try { fs.copyFileSync(path.resolve(src), path.resolve(dest)); } catch (e) {
+  let dest: string;
+  try { dest = await duplicateStoredFile(v.fileUrl); } catch (e) {
     return res.status(500).json({ success: false, error: { message: 'Failed to duplicate file' } });
   }
 
@@ -385,7 +411,12 @@ export const restoreSubmissionVersion = asyncHandler(async (req: Request, res: R
     enc: (v as any).enc,
     virusScan: (v as any).virusScan
   });
-  await (sub as any).save();
+  try {
+    await (sub as any).save();
+  } catch (error) {
+    try { await deleteStoredFile(dest); } catch { console.error('Failed to remove uncommitted restored file'); }
+    throw error;
+  }
 
   try {
     await FileEventLog.create({

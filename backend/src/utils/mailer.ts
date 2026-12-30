@@ -1,10 +1,11 @@
 import nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 import { env } from '../config/env';
 import type { ApiError } from '../middleware/errorHandler';
 
-let transporterPromise: Promise<nodemailer.Transporter> | null = null;
+let transporterPromise: Promise<Transporter> | null = null;
 
-const createTransporter = async (): Promise<nodemailer.Transporter> => {
+const createTransporter = async (): Promise<Transporter> => {
   if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS && env.smtpPort) {
     return nodemailer.createTransport({
       host: env.SMTP_HOST,
@@ -17,6 +18,9 @@ const createTransporter = async (): Promise<nodemailer.Transporter> => {
     });
   }
 
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Production SMTP configuration is required');
+  }
   const account = await nodemailer.createTestAccount();
   return nodemailer.createTransport({
     host: account.smtp.host,
@@ -29,7 +33,7 @@ const createTransporter = async (): Promise<nodemailer.Transporter> => {
   });
 };
 
-const getTransporter = (): Promise<nodemailer.Transporter> => {
+const getTransporter = (): Promise<Transporter> => {
   if (!transporterPromise) {
     transporterPromise = createTransporter();
   }
@@ -49,7 +53,7 @@ export const sendMail = async ({ to, subject, html, text, attachments }: SendMai
   try {
     const transporter = await getTransporter();
     const info = await transporter.sendMail({
-      from: env.MAIL_FROM,
+      from: { name: 'CapManage', address: env.MAIL_FROM },
       to,
       subject,
       html,

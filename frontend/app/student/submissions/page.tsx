@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { listStudentProjects } from '../../../services/projects';
-import { uploadSubmission, listVersions, completeMilestone } from '../../../services/submissions';
+import { uploadSubmission, listVersions, completeMilestone, openSubmissionFile } from '../../../services/submissions';
 import { publishToast } from '../../../lib/toast';
 import { useRequireAuth } from '../../../hooks/useRequireAuth';
 
@@ -111,8 +111,8 @@ export default function StudentSubmissionsPage() {
               <div className="flex items-center gap-3">
                 {v.submissionId ? (
                   <>
-                    <a className="text-indigo-600 hover:underline" target="_blank" rel="noreferrer" href={`${process.env.NEXT_PUBLIC_API_BASE_URL || ''}/student/submissions/${v.submissionId}/versions/${v.versionNumber}/preview`}>Preview</a>
-                    <a className="text-indigo-600 hover:underline" target="_blank" rel="noreferrer" href={`${process.env.NEXT_PUBLIC_API_BASE_URL || ''}/student/submissions/${v.submissionId}/versions/${v.versionNumber}/download`}>Download</a>
+                    <button type="button" className="text-indigo-600 hover:underline" onClick={() => void openSubmissionFile(v.submissionId!, v.versionNumber, true).catch(() => publishToast('Unable to preview this file. Check your session and pop-up settings.', 'error'))}>Preview</button>
+                    <button type="button" className="text-indigo-600 hover:underline" onClick={() => void openSubmissionFile(v.submissionId!, v.versionNumber, false).catch(() => publishToast('Unable to download this file.', 'error'))}>Download</button>
                   </>
                 ) : null}
                 <span className="text-xs text-slate-500">{new Date(v.createdAt).toLocaleString()}</span>

@@ -16,7 +16,7 @@ export const errorHandler: ErrorRequestHandler = (
   const payload = {
     success: false,
     error: {
-      message: err.message || 'Internal Server Error',
+      message: status >= 500 && env.NODE_ENV !== 'development' ? 'Internal Server Error' : err.message || 'Internal Server Error',
       code: status,
       details: env.NODE_ENV === 'development' ? err.details ?? err.stack : undefined
     }

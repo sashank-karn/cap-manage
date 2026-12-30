@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
-import { publishToast } from "../lib/toast";
 
 const links = [
   { href: "/admin", label: "Admin", roles: ["admin"] },
@@ -55,8 +54,7 @@ export const NavBar = () => {
               <button
                 type="button"
                 onClick={() => {
-                  logout();
-                  publishToast("You have been signed out", "info");
+                  void logout();
                 }}
                 className="rounded-md border border-slate-300 px-3 py-1 text-slate-700 transition hover:bg-slate-100"
               >

@@ -1,24 +1,28 @@
-version: '3.9'
-
 services:
   mongo:
     image: mongo:6
     container_name: capmanage-mongo
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   backend:
     build:
-      context: ./backend
-      dockerfile: ../Dockerfile.backend
+      context: .
+      dockerfile: Dockerfile.backend
     container_name: capmanage-backend
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
     env_file:
-      - .env.example
+      - ./backend/.env
     environment:
       - NODE_ENV=development
       - MONGO_URI=mongodb://mongo:27017/capmanage
@@ -27,25 +31,24 @@ services:
       - ./backend:/usr/src/app
       - /usr/src/app/node_modules
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     command: npm run dev
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: ../Dockerfile.frontend
+      context: .
+      dockerfile: Dockerfile.frontend
+      target: deps
     container_name: capmanage-frontend
     depends_on:
       - backend
-    env_file:
-      - .env.example
     environment:
       - NEXT_PUBLIC_API_BASE_URL=http://localhost:5000/api/v1
     volumes:
       - ./frontend:/usr/src/app
       - /usr/src/app/node_modules
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     command: npm run dev
 
 volumes:
