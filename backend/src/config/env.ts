@@ -21,6 +21,7 @@ export const envSchema = z.object({
   SMTP_PORT: z.string().optional(),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
+  BREVO_API_KEY: z.string().optional(),
   FRONTEND_BASE_URL: z.string().url().default('http://localhost:3000'),
   // Optional CSV of additional allowed CORS origins, e.g., "http://127.0.0.1:3000,http://localhost:5173"
   CORS_ALLOWED_ORIGINS: z.string().optional(),
@@ -62,7 +63,10 @@ export const envSchema = z.object({
   const requireSetting = (key: 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'FILE_ENCRYPTION_KEY') => {
     if (!config[key]?.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required in production` });
   };
-  (['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'FILE_ENCRYPTION_KEY'] as const).forEach(requireSetting);
+  requireSetting('FILE_ENCRYPTION_KEY');
+  if (!config.BREVO_API_KEY?.trim()) {
+    (['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'] as const).forEach(requireSetting);
+  }
   let validFrontendOrigin = false;
   try {
     const frontend = new URL(config.FRONTEND_BASE_URL);

@@ -1,6 +1,6 @@
 # PostgreSQL migration worklist
 
-Status: an isolated connection-pool foundation, draft identity schema and partial identity repository exist, but the running backend still uses MongoDB and must not be pointed at a PostgreSQL URL. The draft schema and synthetic identity/session operations passed a rolled-back check against the dedicated Neon demo database; nothing was applied persistently. The repository is not wired to the API, and does not implement all identity workflows.
+Status: an isolated connection pool, migration runner, draft identity/project schemas and partial identity/project repositories exist, but the running backend still uses MongoDB and must not be pointed at a PostgreSQL URL. The draft schemas and synthetic identity/session and project membership operations passed a rolled-back check against the dedicated Neon demo database; nothing was applied persistently. The repositories are not wired to the API and do not implement complete workflows.
 
 The new database is intended for synthetic portfolio-demo data; there is no requirement to import existing MongoDB documents or files. Keep existing MongoDB and encryption keys intact until the replacement has been tested.
 
@@ -21,7 +21,7 @@ Project milestones, submission versions and preferences include nested data. Des
 2. Introduce PostgreSQL repositories and migrate identity/session workflows first, followed by projects, files, messaging, reports and background jobs. Preserve the API contract or update the frontend and its tests together.
 3. Replace the MongoDB test harness with an isolated PostgreSQL test database. Cover role authorization, transactions, retries, token expiration, concurrency and all browser workflows. Tests must refuse to run destructive setup against the live or demo database.
 4. Create a safe demo seed/reset mechanism with isolated visitors or another explicit controlled-access model, quotas and fictional records. Existing `seedDemoFixtures` is deliberately disabled in production and is not a public demo implementation.
-5. Implement and verify a Render-compatible HTTPS email transport and a private malware-scanning arrangement. Keep production uploads fail-closed until scanning is verified.
+5. Verify the Render-compatible Brevo HTTPS transport with actual staging delivery, and arrange private malware scanning. Keep production uploads fail-closed until scanning is verified.
 6. Deploy to staging with provider secrets configured in dashboards, test a wake-up after idle, file upload/download, verification emails, session cookies, role permissions and reset. Only then update the deployment instructions and retire the MongoDB backend.
 
 Do not set `NODE_ENV=development` on a public service to bypass production configuration checks. Do not commit environment files or provider secrets.

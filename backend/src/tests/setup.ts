@@ -22,6 +22,7 @@ process.env.SMTP_HOST = '';
 process.env.SMTP_PORT = '';
 process.env.SMTP_USER = '';
 process.env.SMTP_PASS = '';
+delete process.env.BREVO_API_KEY;
 process.env.CLAMAV_HOST = '';
 process.env.CORS_ALLOWED_ORIGINS = '';
 process.env.FRONTEND_BASE_URL = 'http://localhost:3000';
